@@ -1,0 +1,85 @@
+name: Watermark Media
+
+on:
+  workflow_dispatch:
+    inputs:
+      media_url:
+        description: 'لینک مستقیم عکس یا ویدیو (باید مستقیم قابل دانلود باشه)'
+        required: true
+      media_type:
+        description: 'image یا video'
+        required: true
+        default: 'image'
+      watermark_url:
+        description: 'لینک مستقیم فایل واترمارک (فعلاً PNG یا JPG — SVG در فاز بعد اضافه میشه)'
+        required: true
+      x_ratio:
+        description: 'موقعیت افقی از ۰ (چپ) تا ۱ (راست)، مثلاً 0.5 برای وسط'
+        required: true
+        default: '0.5'
+      y_ratio:
+        description: 'موقعیت عمودی از ۰ (بالا) تا ۱ (پایین)، مثلاً 0.9 برای پایین صفحه'
+        required: true
+        default: '0.9'
+      size_ratio:
+        description: 'اندازه‌ی واترمارک نسبت به عرض تصویر، از ۰ تا ۱ (مثلاً 0.25 یعنی یک‌چهارم عرض)'
+        required: true
+        default: '0.25'
+      opacity:
+        description: 'شفافیت واترمارک از ۰ (کاملاً شفاف) تا ۱ (کاملاً مات)'
+        required: true
+        default: '0.8'
+      chat_id:
+        description: 'آیدی چت/کانال تلگرام برای ارسال نتیجه (مثلاً @mytestchannel یا -100xxxxxxxxxx)'
+        required: true
+
+jobs:
+  watermark:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install ffmpeg
+        run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
+
+      - name: Download source media and watermark
+        run: |
+          curl -L "${{ github.event.inputs.media_url }}" -o input_raw
+          curl -L "${{ github.event.inputs.watermark_url }}" -o watermark_raw
+
+      - name: Normalize watermark to transparent PNG
+        run: ffmpeg -y -i watermark_raw watermark.png
+
+      - name: Apply watermark with ffmpeg
+        env:
+          X: ${{ github.event.inputs.x_ratio }}
+          Y: ${{ github.event.inputs.y_ratio }}
+          SIZE: ${{ github.event.inputs.size_ratio }}
+          OPACITY: ${{ github.event.inputs.opacity }}
+          MEDIA_TYPE: ${{ github.event.inputs.media_type }}
+        run: |
+          if [ "$MEDIA_TYPE" = "video" ]; then
+            EXT="mp4"
+          else
+            EXT="jpg"
+          fi
+          mv input_raw input_media.$EXT
+
+          ffmpeg -y -i input_media.$EXT -i watermark.png -filter_complex \
+          "[1:v]scale=iw*${SIZE}:-1,format=rgba,colorchannelmixer=aa=${OPACITY}[wm]; \
+           [0:v][wm]overlay=(W-w)*${X}:(H-h)*${Y}" \
+          output.$EXT
+
+          echo "OUTPUT_FILE=output.$EXT" >> $GITHUB_ENV
+          echo "MEDIA_TYPE_ENV=$MEDIA_TYPE" >> $GITHUB_ENV
+
+      - name: Send result to Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ github.event.inputs.chat_id }}
+        run: |
+          if [ "$MEDIA_TYPE_ENV" = "video" ]; then
+            curl -F "chat_id=${CHAT_ID}" -F "video=@${OUTPUT_FILE}" \
+              "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo"
+          else
+            curl -F "chat_id=${CHAT_ID}" -F "photo=@${OUTPUT_FILE}" \
+              "https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto"
+          fi
