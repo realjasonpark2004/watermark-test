@@ -76,10 +76,21 @@ jobs:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ github.event.inputs.chat_id }}
         run: |
+          set -x
+          echo "Working directory: $(pwd)"
+          ls -la
+          echo "OUTPUT_FILE=$OUTPUT_FILE"
+          echo "MEDIA_TYPE_ENV=$MEDIA_TYPE_ENV"
+
+          FULL_PATH="$(pwd)/${OUTPUT_FILE}"
+          echo "Full path being sent: $FULL_PATH"
+          file "$FULL_PATH" || echo "file command could not identify it"
+          ls -la "$FULL_PATH"
+
           if [ "$MEDIA_TYPE_ENV" = "video" ]; then
-            curl -F "chat_id=${CHAT_ID}" -F "video=@${OUTPUT_FILE}" \
+            curl -v -sS -F "chat_id=${CHAT_ID}" -F "video=@${FULL_PATH};type=video/mp4" \
               "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo"
           else
-            curl -F "chat_id=${CHAT_ID}" -F "photo=@${OUTPUT_FILE}" \
+            curl -v -sS -F "chat_id=${CHAT_ID}" -F "photo=@${FULL_PATH};type=image/jpeg" \
               "https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto"
           fi
