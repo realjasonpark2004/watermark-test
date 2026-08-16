@@ -56,20 +56,44 @@ jobs:
           OPACITY: ${{ github.event.inputs.opacity }}
           MEDIA_TYPE: ${{ github.event.inputs.media_type }}
         run: |
-          if [ "$MEDIA_TYPE" = "video" ]; then
+          FILE_TYPE=$(file --mime-type -b input_raw)
+          echo "نوع واقعی فایل تشخیص داده‌شده: $FILE_TYPE (ورودی انتخابی کاربر: $MEDIA_TYPE)"
+
+          if echo "$FILE_TYPE" | grep -q "^video/"; then
+            IS_VIDEO=true
             EXT="mp4"
           else
+            IS_VIDEO=false
             EXT="jpg"
           fi
+
+          if [ "$IS_VIDEO" = "true" ] && [ "$MEDIA_TYPE" != "video" ]; then
+            echo "⚠️ هشدار: media_type روی '$MEDIA_TYPE' انتخاب شده بود ولی فایل واقعی ویدیوعه. بر اساس نوع واقعی فایل ادامه می‌دیم تا خطا نده."
+          fi
+          if [ "$IS_VIDEO" = "false" ] && [ "$MEDIA_TYPE" = "video" ]; then
+            echo "⚠️ هشدار: media_type روی video انتخاب شده بود ولی فایل واقعی عکسه. بر اساس نوع واقعی فایل ادامه می‌دیم تا خطا نده."
+          fi
+
           mv input_raw input_media.$EXT
 
-          ffmpeg -y -i input_media.$EXT -i watermark.png -filter_complex \
-          "[1:v]scale=iw*${SIZE}:-1,format=rgba,colorchannelmixer=aa=${OPACITY}[wm]; \
-           [0:v][wm]overlay=(W-w)*${X}:(H-h)*${Y}" \
-          output.$EXT
+          if [ "$IS_VIDEO" = "true" ]; then
+            ffmpeg -y -i input_media.$EXT -i watermark.png -filter_complex \
+            "[1:v]scale=iw*${SIZE}:-1,format=rgba,colorchannelmixer=aa=${OPACITY}[wm]; \
+             [0:v][wm]overlay=(W-w)*${X}:(H-h)*${Y}" \
+            -c:a copy output.$EXT
+          else
+            ffmpeg -y -i input_media.$EXT -i watermark.png -filter_complex \
+            "[1:v]scale=iw*${SIZE}:-1,format=rgba,colorchannelmixer=aa=${OPACITY}[wm]; \
+             [0:v][wm]overlay=(W-w)*${X}:(H-h)*${Y}" \
+            output.$EXT
+          fi
 
           echo "OUTPUT_FILE=output.$EXT" >> $GITHUB_ENV
-          echo "MEDIA_TYPE_ENV=$MEDIA_TYPE" >> $GITHUB_ENV
+          if [ "$IS_VIDEO" = "true" ]; then
+            echo "MEDIA_TYPE_ENV=video" >> $GITHUB_ENV
+          else
+            echo "MEDIA_TYPE_ENV=image" >> $GITHUB_ENV
+          fi
 
       - name: Send result to Telegram
         env:
