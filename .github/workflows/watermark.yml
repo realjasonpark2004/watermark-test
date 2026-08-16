@@ -88,9 +88,9 @@ jobs:
           ls -la "$FULL_PATH"
 
           if [ "$MEDIA_TYPE_ENV" = "video" ]; then
-            curl -v -sS -F "chat_id=${CHAT_ID}" -F "video=@${FULL_PATH};type=video/mp4" \
+            curl -v -sS --form-string "chat_id=${CHAT_ID}" -F "video=@${FULL_PATH};type=video/mp4" \
               "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo"
           else
-            curl -v -sS -F "chat_id=${CHAT_ID}" -F "photo=@${FULL_PATH};type=image/jpeg" \
+            curl -v -sS --form-string "chat_id=${CHAT_ID}" -F "photo=@${FULL_PATH};type=image/jpeg" \
               "https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto"
           fi
